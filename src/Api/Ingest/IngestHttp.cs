@@ -6,12 +6,20 @@ public static class IngestHttp
 {
     public const string ClientName = "ingest";
 
+    /// <param name="singleAttempt">
+    /// For a source that counts requests rather than successes: the pipeline
+    /// sends this request once, whatever the answer.
+    /// </param>
     public static async Task<JsonDocument> GetJsonAsync(
         HttpClient client,
         string url,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool singleAttempt = false)
     {
-        using var response = await client.GetAsync(url, cancellationToken);
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Options.Set(IngestResilience.SingleAttempt, singleAttempt);
+
+        using var response = await client.SendAsync(request, cancellationToken);
         response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);

@@ -20,6 +20,13 @@ public static class IngestResilience
     /// </summary>
     public static readonly TimeSpan TotalTimeout = TimeSpan.FromSeconds(120);
 
+    /// <summary>
+    /// Set on a request that must not be retried. Jobicy allows one poll an
+    /// hour and bans what ignores it, so four attempts at a failing Jobicy
+    /// would break its limit; the next scheduled run is its retry (EM-76).
+    /// </summary>
+    public static readonly HttpRequestOptionsKey<bool> SingleAttempt = new("ingest.single-attempt");
+
     public static void Configure(HttpStandardResilienceOptions options)
     {
         options.TotalRequestTimeout.Timeout = TotalTimeout;
@@ -43,9 +50,11 @@ public static class IngestResilience
         // Retried: the transport failing, a timeout, 408, 429 and 5xx. A 404
         // is deliberately not — for a Tier A board it means the token is dead,
         // and the adapters already log and skip that per company.
+        // Nothing is retried on a request marked SingleAttempt.
         options.Retry.ShouldHandle = static args => ValueTask.FromResult(
-            args.Outcome.Exception is HttpRequestException or TimeoutException
-            || args.Outcome.Result is { } response && ShouldRetry(response.StatusCode));
+            !IsSingleAttempt(args.Context.GetRequestMessage())
+            && (args.Outcome.Exception is HttpRequestException or TimeoutException
+                || args.Outcome.Result is { } response && ShouldRetry(response.StatusCode)));
 
         // The default breaker needs 100 requests in its sampling window before
         // it can open, which an ingest run never reaches — one Tier B source is
@@ -56,6 +65,9 @@ public static class IngestResilience
         options.CircuitBreaker.SamplingDuration = TimeSpan.FromSeconds(60);
         options.CircuitBreaker.BreakDuration = TimeSpan.FromMinutes(5);
     }
+
+    private static bool IsSingleAttempt(HttpRequestMessage? request) =>
+        request is not null && request.Options.TryGetValue(SingleAttempt, out var single) && single;
 
     private static bool ShouldRetry(HttpStatusCode status) =>
         status is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests

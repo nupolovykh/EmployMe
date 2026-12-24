@@ -80,6 +80,29 @@ public class IngestResilienceTests
         Assert.Equal(4, sent.Count);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.TooManyRequests)]
+    public async Task A_single_attempt_request_is_sent_once(HttpStatusCode failure)
+    {
+        var (client, sent) = Build(failure, HttpStatusCode.OK);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => IngestHttp.GetJsonAsync(
+            client, "https://example.test/jobs", CancellationToken.None, singleAttempt: true));
+
+        Assert.Single(sent);
+    }
+
+    [Fact]
+    public async Task Other_requests_through_the_same_helper_are_still_retried()
+    {
+        var (client, sent) = Build(HttpStatusCode.ServiceUnavailable, HttpStatusCode.OK);
+
+        using var document = await IngestHttp.GetJsonAsync(client, "https://example.test/jobs", CancellationToken.None);
+
+        Assert.Equal(2, sent.Count);
+    }
+
     private sealed class ScriptedHandler(Queue<HttpStatusCode> answers, List<HttpStatusCode> sent) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

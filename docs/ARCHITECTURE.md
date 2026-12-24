@@ -167,7 +167,7 @@ the named `HttpClient` (EM-20). The settings live in `Ingest/IngestResilience.cs
 |---|---|---|
 | Total timeout | 120 s per request, retries included | The slowest call observed is Greenhouse with `content=true` on a large board |
 | Attempt timeout | 30 s | |
-| Retry | 3 retries, exponential from 2 s with jitter, `Retry-After` honoured up to 30 s | Transport errors, timeouts, `408`, `429` and `5xx` are retried. `404` is not: on a Tier A board it means a dead token, which the adapter logs and skips |
+| Retry | 3 retries, exponential from 2 s with jitter, `Retry-After` honoured up to 30 s | Transport errors, timeouts, `408`, `429` and `5xx` are retried. `404` is not: on a Tier A board it means a dead token, which the adapter logs and skips. A request marked `SingleAttempt` is never retried: Jobicy allows one poll an hour, so the next scheduled run is its retry (EM-76) |
 | Circuit breaker | opens at 80 % failures over ≥ 5 requests in 60 s, for 5 min | The default needs 100 requests in its window, which an ingest run never reaches |
 
 `SelectPipelineByAuthority()` gives each upstream host its own pipeline, so Jobicy answering `503`

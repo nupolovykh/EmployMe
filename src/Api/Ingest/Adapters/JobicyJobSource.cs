@@ -22,8 +22,9 @@ public sealed class JobicyJobSource(IHttpClientFactory httpClientFactory) : IJob
         var client = httpClientFactory.CreateClient(IngestHttp.ClientName);
         var baseUrl = (context.Source.BaseUrl ?? "https://jobicy.com").TrimEnd('/');
 
+        // One poll an hour is Jobicy's limit, so a failed one is not repeated.
         using var document = await IngestHttp.GetJsonAsync(
-            client, $"{baseUrl}/api/v2/remote-jobs?count={MaxCount}", cancellationToken);
+            client, $"{baseUrl}/api/v2/remote-jobs?count={MaxCount}", cancellationToken, singleAttempt: true);
 
         if (!document.RootElement.TryGetProperty("jobs", out var jobs)
             || jobs.ValueKind != JsonValueKind.Array)
